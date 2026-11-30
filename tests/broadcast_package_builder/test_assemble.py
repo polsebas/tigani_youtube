@@ -654,6 +654,45 @@ def _promo_inputs() -> tuple[ChapterizedTranscript, ChartsPackage, VisualAssetsP
     return chapters, charts, assets
 
 
+def test_assemble_sin_assets_acepta_none_y_limpia_visuales_viejos(tmp_path: Path) -> None:
+    chapters = _chapters()
+    charts = ChartsPackage(publish_date=date(2025, 11, 25), items=[_chart(tmp_path)])
+    output_dir = tmp_path / "package"
+    stale = output_dir / "slides" / "visuals"
+    stale.mkdir(parents=True, exist_ok=True)
+    (stale / "viejo.html").write_text("<html>viejo</html>", encoding="utf-8")
+    (stale / "images").mkdir(parents=True, exist_ok=True)
+    (stale / "images" / "viejo.jpg").write_bytes(b"\xff\xd8\xff")
+
+    manifest = assemble_broadcast_package(
+        chapters,
+        charts,
+        None,
+        output_dir=output_dir,
+        video_title="Solo datos",
+    )
+
+    assert all(slide.kind != "visual" for slide in manifest.slides)
+    assert any(slide.kind == "chapter_cover" for slide in manifest.slides)
+    assert any(slide.kind == "chart" for slide in manifest.slides)
+    assert not (stale / "viejo.html").exists()
+    assert not (stale / "images" / "viejo.jpg").exists()
+    assert manifest.visual_credits == []
+
+
+def test_assemble_lista_vacia_de_assets_ok(tmp_path: Path) -> None:
+    chapters = _chapters()
+    charts = ChartsPackage(publish_date=date(2025, 11, 25), items=[_chart(tmp_path)])
+    manifest = assemble_broadcast_package(
+        chapters,
+        charts,
+        VisualAssetsPackage(items=[]),
+        output_dir=tmp_path / "package",
+        video_title="Vacío",
+    )
+    assert all(slide.kind != "visual" for slide in manifest.slides)
+
+
 def test_placa_de_cierre_sin_imagen(tmp_path: Path) -> None:
     chapters, charts, assets = _promo_inputs()
     manifest = assemble_broadcast_package(
@@ -692,3 +731,19 @@ def test_placa_de_cierre_con_imagen(tmp_path: Path) -> None:
     assert "object-fit: contain" in html
     assert (tmp_path / "package" / "slides" / "outro.png").is_file()
     assert manifest.slides[-1].kind == "promo_outro"
+
+
+def test_promo_outro_sigue_con_assets_none(tmp_path: Path) -> None:
+    image = tmp_path / "outro.jpg"
+    image.write_bytes(b"\xff\xd8\xff")
+    chapters, charts, _assets = _promo_inputs()
+    manifest = assemble_broadcast_package(
+        chapters,
+        charts,
+        None,
+        output_dir=tmp_path / "package",
+        video_title="Caputo",
+        outro_image=image,
+    )
+    assert [slide.kind for slide in manifest.slides] == ["chapter_cover", "promo_outro"]
+    assert (tmp_path / "package" / "slides" / "outro.jpg").is_file()

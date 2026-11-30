@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -33,6 +34,34 @@ _MIME_TO_EXT = {
     "image/webp": "webp",
 }
 _DEFAULT_SEARCH_LIMIT = 20
+
+# Títulos/descripciones/tags que delatan gráficos o diagramas ajenos (no fotos).
+_CHART_LIKE_MARKERS = (
+    "chart",
+    "graph",
+    "plot",
+    "diagram",
+    "infographic",
+    "infografía",
+    "infografia",
+    "gráfico",
+    "grafico",
+    "diagrama",
+    "exchange rate",
+    "exchange-rate",
+    "sanctions",
+    "sanction",
+    "iran",
+    "line chart",
+    "bar chart",
+    "pie chart",
+    "time series",
+    "serie temporal",
+)
+_CHART_LIKE_RE = re.compile(
+    r"|".join(re.escape(marker) for marker in _CHART_LIKE_MARKERS),
+    re.IGNORECASE,
+)
 
 
 class VisualAssetFetcher:
@@ -127,6 +156,8 @@ class VisualAssetFetcher:
     def _is_candidate_eligible(self, candidate: VisualCandidate) -> bool:
         if normalize_and_validate_license(candidate.raw_license) is None:
             return False
+        if is_chart_like_candidate(candidate):
+            return False
         # Dimensiones desconocidas: no aplicar min_width; la descarga valida MIME/bytes.
         if candidate.width is not None and candidate.width < self._min_width:
             return False
@@ -214,3 +245,13 @@ class VisualAssetFetcher:
         if self._cache is None:
             return
         self._cache.put(provider_id, query, self._search_limit, candidates)
+
+
+def is_chart_like_candidate(candidate: VisualCandidate) -> bool:
+    """True si título/descripción/tags indican gráfico, diagrama o mapa de datos ajeno."""
+    parts = [candidate.title]
+    if candidate.description:
+        parts.append(candidate.description)
+    parts.extend(candidate.tags)
+    blob = " ".join(parts)
+    return _CHART_LIKE_RE.search(blob) is not None

@@ -244,12 +244,13 @@ def test_cli_e2e_offline_no_llm(tmp_path: Path) -> None:
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["portrait_layout"] == "sidebar"
     items = payload["items"]
-    assert len(items) == 4
+    # "inflación" se omite: lo cubre official-data-charts.
+    assert len(items) == 3
     by_label = {item["subject_label"]: item for item in items}
     assert by_label["gobierno"]["occurrences_count"] == 5
     assert by_label["Casa Rosada"]["status"] == "verified_asset"
     assert by_label["gobierno"]["status"] == "verified_asset"
-    assert by_label["inflación"]["status"] == "fallback_card"
+    assert "inflación" not in by_label
     assert by_label["fallido"]["status"] == "fetch_error"
     assert markdown.is_file()
     assert any(assets_dir.glob("*.html"))

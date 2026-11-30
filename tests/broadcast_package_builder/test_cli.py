@@ -109,6 +109,32 @@ def test_cli_e2e_paquete_completo(tmp_path: Path) -> None:
     assert "cdn." not in deck.lower()
 
 
+def test_cli_sin_assets_arma_paquete_solo_datos(tmp_path: Path) -> None:
+    chapters_path, charts_path, _assets_path = _write_inputs(tmp_path)
+    output_dir = tmp_path / "package"
+
+    code = run_cli(
+        [
+            "--chapters",
+            str(chapters_path),
+            "--charts",
+            str(charts_path),
+            "--output-dir",
+            str(output_dir),
+            "--video-title",
+            "Solo datos",
+        ]
+    )
+
+    assert code == EXIT_OK
+    package = json.loads((output_dir / "package.json").read_text(encoding="utf-8"))
+    assert all(slide["kind"] != "visual" for slide in package["slides"])
+    assert any(slide["kind"] == "chapter_cover" for slide in package["slides"])
+    assert any(slide["kind"] == "chart" for slide in package["slides"])
+    assert package["visual_credits"] == []
+    assert list((output_dir / "slides" / "visuals").glob("*.html")) == []
+
+
 def test_cli_no_chapter_covers(tmp_path: Path) -> None:
     chapters_path, charts_path, assets_path = _write_inputs(tmp_path)
     output_dir = tmp_path / "package"

@@ -35,9 +35,10 @@ class PackageValidationError(ValueError):
 def validate_package_inputs(
     chapters: ChapterizedTranscript,
     charts: ChartsPackage,
-    assets: VisualAssetsPackage,
+    assets: VisualAssetsPackage | None = None,
 ) -> None:
     """Valida índices de capítulo y existencia física de HTML/imágenes. Fail-closed."""
+    resolved_assets = assets if assets is not None else VisualAssetsPackage(items=[])
     chapter_count = len(chapters.chapters)
     if chapter_count < 1:
         raise PackageValidationError("chapters.json tiene que tener al menos un capítulo")
@@ -46,7 +47,7 @@ def validate_package_inputs(
         _assert_chapter_index(item.chapter_index, chapter_count, origin="charts")
         _assert_html_path(item.html_path, origin="charts", label=item.indicator_label)
 
-    for item in assets.items:
+    for item in resolved_assets.items:
         _assert_chapter_index(item.chapter_index, chapter_count, origin="assets")
         _assert_html_path(item.html_path, origin="assets", label=item.subject_label)
         if item.status == "verified_asset":
@@ -135,7 +136,7 @@ def resolve_outro_image(explicit: Path | None = None) -> Path | None:
 def assemble_broadcast_package(
     chapters: ChapterizedTranscript,
     charts: ChartsPackage,
-    assets: VisualAssetsPackage,
+    assets: VisualAssetsPackage | None = None,
     *,
     output_dir: Path,
     video_title: str,
@@ -145,7 +146,8 @@ def assemble_broadcast_package(
     outro_image: Path | None = None,
 ) -> BroadcastPackageManifest:
     """Valida entradas, copia activos portables y construye el manifiesto ordenado."""
-    validate_package_inputs(chapters, charts, assets)
+    resolved_assets = assets if assets is not None else VisualAssetsPackage(items=[])
+    validate_package_inputs(chapters, charts, resolved_assets)
 
     output_dir = Path(output_dir)
     charts_dir = output_dir / "slides" / "charts"
@@ -154,6 +156,10 @@ def assemble_broadcast_package(
     chapters_dir = output_dir / "slides" / "chapters"
 
     charts_dir.mkdir(parents=True, exist_ok=True)
+    # Regenerar visuals desde cero: evita arrastrar placas/imágenes de corridas previas
+    # (p. ej. cuando se corre sin --assets / --no-visuals).
+    if visuals_dir.exists():
+        shutil.rmtree(visuals_dir)
     visuals_dir.mkdir(parents=True, exist_ok=True)
     images_dir.mkdir(parents=True, exist_ok=True)
     if include_chapter_covers:
@@ -241,7 +247,7 @@ def assemble_broadcast_package(
         )
         original_index += 1
 
-    for item in assets.items:
+    for item in resolved_assets.items:
         if item.status == "fetch_error" and not include_errors:
             excluded_errors.append(
                 ExcludedErrorRecord(
@@ -352,7 +358,7 @@ def assemble_broadcast_package(
         slides=slides,
         excluded_errors=excluded_errors,
         data_sources=collect_data_sources(charts),
-        visual_credits=collect_visual_credits(assets),
+        visual_credits=collect_visual_credits(resolved_assets),
     )
 
 

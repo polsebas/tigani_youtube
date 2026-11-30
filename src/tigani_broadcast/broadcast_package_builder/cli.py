@@ -35,7 +35,9 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
     try:
         chapters = _load_chapters(args.chapters)
         charts = _load_charts(args.charts)
-        assets = _load_assets(args.assets)
+        assets = (
+            _load_assets(args.assets) if args.assets is not None else VisualAssetsPackage(items=[])
+        )
         output_dir: Path = args.output_dir
 
         manifest = assemble_broadcast_package(
@@ -85,7 +87,9 @@ def _load_charts(path: Path) -> ChartsPackage:
         raise PackageBuilderCliError(f"charts.json inválido: {exc}") from exc
 
 
-def _load_assets(path: Path) -> VisualAssetsPackage:
+def _load_assets(path: Path | None) -> VisualAssetsPackage:
+    if path is None:
+        return VisualAssetsPackage(items=[])
     payload = _load_json(path, label="assets.json")
     try:
         return VisualAssetsPackage.model_validate(payload, strict=False)
@@ -112,7 +116,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--chapters", type=Path, required=True, help="Ruta a chapters.json")
     parser.add_argument("--charts", type=Path, required=True, help="Ruta a charts.json")
-    parser.add_argument("--assets", type=Path, required=True, help="Ruta a assets.json")
+    parser.add_argument(
+        "--assets",
+        type=Path,
+        default=None,
+        help=(
+            "Ruta a assets.json (opcional). Si se omite, el paquete no incluye "
+            "placas de imágenes de visual-assets-fetcher"
+        ),
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,

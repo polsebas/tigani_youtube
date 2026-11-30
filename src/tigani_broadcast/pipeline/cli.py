@@ -74,6 +74,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     run.add_argument(
+        "--no-visuals",
+        action="store_true",
+        help=(
+            "Omite visual-assets-fetcher (sin búsqueda ni descarga de imágenes). "
+            "El paquete queda centrado en portadas, gráficos oficiales, datos citados "
+            "y promo_outro"
+        ),
+    )
+    run.add_argument(
         "--no-llm-visuals",
         action="store_true",
         help="Pasa --no-llm al visual-assets-fetcher",
@@ -135,6 +144,7 @@ def run_cli(
             video_url=args.video_url,
             resume=bool(args.resume),
             rerender_only=bool(args.rerender_only),
+            no_visuals=bool(args.no_visuals),
             no_llm_visuals=bool(args.no_llm_visuals),
             portrait_layout=args.portrait_layout,
             include_chapter_covers=not bool(args.no_chapter_covers),
@@ -149,10 +159,7 @@ def run_cli(
     report = run_pipeline(
         config,
         runners=runners,
-        on_stage_complete=lambda result: _print_stage_line(
-            result,
-            rerender_only=bool(config.rerender_only),
-        ),
+        on_stage_complete=_print_stage_line,
     )
     report_path = Path(config.output_dir) / "pipeline_report.json"
 
@@ -188,10 +195,10 @@ def _parse_publish_date(raw: str) -> date:
         raise PipelineCliError(f"publish-date inválida: {raw!r}. Usá YYYY-MM-DD.") from exc
 
 
-def _print_stage_line(result: StageResult, *, rerender_only: bool = False) -> None:
+def _print_stage_line(result: StageResult) -> None:
     index = _STAGE_INDEX.get(result.stage, 0)
     if result.status == "skipped":
-        reason = "rerender-only" if rerender_only else "resume"
+        reason = result.skip_reason or "resume"
         print(f"[{index}/4] {result.stage}: skipped ({reason})")
         return
     if result.status == "failed":

@@ -21,6 +21,7 @@ from tigani_broadcast.official_data_charts.models import (
     SeriesMetrics,
     SeriesObservation,
 )
+from tigani_broadcast.official_data_charts.normalize import normalize_quoted_display
 
 _DENSE_LABEL_MAX = 14
 _DENSE_SYMBOL_MAX = 24
@@ -73,6 +74,9 @@ def render_charts_markdown(package: ChartsPackage) -> str:
     lines.append("| Cap | Cue | Timestamp | Estado | Indicador | Valor citado | Detalle | HTML |")
     lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for item in package.items:
+        label, value = item.indicator_label, item.raw_value_text
+        if item.resolution_status == "quoted_only":
+            label, value = normalize_quoted_display(label, value)
         lines.append(
             "| "
             + " | ".join(
@@ -81,8 +85,8 @@ def render_charts_markdown(package: ChartsPackage) -> str:
                     str(item.cue_index),
                     item.timestamp,
                     item.resolution_status,
-                    _cell(item.indicator_label),
-                    _cell(item.raw_value_text),
+                    _cell(label),
+                    _cell(value),
                     _cell(_markdown_detail(item)),
                     _cell(item.html_path or "—"),
                 ]
@@ -111,7 +115,13 @@ def render_artifact_html(artifact: ChartArtifact, publish_date: date) -> str:
         status_label = "Error de fetch"
         head_extra = ""
 
-    title = html.escape(_capitalize_headline(artifact.indicator_label))
+    display_label = artifact.indicator_label
+    if artifact.resolution_status == "quoted_only":
+        display_label, _ = normalize_quoted_display(
+            artifact.indicator_label,
+            artifact.raw_value_text,
+        )
+    title = html.escape(_capitalize_headline(display_label))
     status = html.escape(artifact.resolution_status)
     clock = html.escape(artifact.timestamp)
     label = html.escape(status_label)
@@ -1276,12 +1286,16 @@ def _kpi_bar_html(narrative: ChartNarrative) -> str:
 
 def _quoted_body(artifact: ChartArtifact) -> str:
     time_ref = artifact.time_reference or "sin referencia temporal explícita"
-    title = html.escape(_capitalize_headline(artifact.indicator_label))
+    display_label, display_value = normalize_quoted_display(
+        artifact.indicator_label,
+        artifact.raw_value_text,
+    )
+    title = html.escape(_capitalize_headline(display_label))
     return f"""
   <section class="content single">
     <div>
       <h1 class="headline">{title}</h1>
-      <p class="value">{html.escape(artifact.raw_value_text)}</p>
+      <p class="value">{html.escape(display_value)}</p>
       <p class="meta">Referencia temporal: {html.escape(time_ref)}</p>
       <p class="meta">Timestamp: {html.escape(artifact.timestamp)}</p>
       <div class="legend">Dato citado en exposición — sin serie oficial asociada</div>

@@ -314,6 +314,26 @@ def test_quoted_and_fetch_error_escape_html() -> None:
     assert "&amp; más" in html_q
     assert "echarts.min.js" not in html_q
 
+
+def test_quoted_only_aplica_normalizacion_editorial() -> None:
+    quoted = ChartArtifact(
+        chapter_index=0,
+        cue_index=3,
+        timestamp="00:00:40",
+        indicator_label="riesgo para ahí",
+        raw_value_text="30,000 palos",
+        resolution_status="quoted_only",
+        rationale="Citado.",
+    )
+    html_q = render_artifact_html(quoted, date(2025, 12, 11))
+    assert "Riesgo país" in html_q
+    assert "USD 30.000 millones" in html_q
+    assert "riesgo para ahí" not in html_q
+    assert "30,000 palos" not in html_q
+    # El artefacto original conserva el literal para trazabilidad.
+    assert quoted.indicator_label == "riesgo para ahí"
+    assert quoted.raw_value_text == "30,000 palos"
+
     err = ChartArtifact(
         chapter_index=0,
         cue_index=4,

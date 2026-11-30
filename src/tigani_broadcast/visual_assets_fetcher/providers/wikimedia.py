@@ -182,6 +182,13 @@ def _candidate_from_page(page: dict[str, object]) -> VisualCandidate | None:
     author = _clean_author(_meta_value(meta, "Artist"))
 
     title = _as_nonempty_str(page.get("title")) or "Untitled"
+    description = _plain_meta_text(_meta_value(meta, "ImageDescription"))
+    categories_raw = _meta_value(meta, "Categories")
+    tags = (
+        tuple(part.strip() for part in categories_raw.split("|") if part.strip())
+        if categories_raw
+        else ()
+    )
 
     return VisualCandidate(
         provider="wikimedia",
@@ -194,6 +201,8 @@ def _candidate_from_page(page: dict[str, object]) -> VisualCandidate | None:
         width=width,
         height=height,
         mime_type=mime_type,
+        description=description,
+        tags=tags,
     )
 
 
@@ -204,11 +213,16 @@ def _meta_value(meta: dict[str, object], key: str) -> str | None:
     return _as_nonempty_str(entry.get("value"))
 
 
-def _clean_author(raw: str | None) -> str:
+def _plain_meta_text(raw: str | None) -> str | None:
     if raw is None:
-        return _FALLBACK_AUTHOR
+        return None
     text = html.unescape(_HTML_TAG.sub("", raw))
     text = " ".join(text.split()).strip()
+    return text if text else None
+
+
+def _clean_author(raw: str | None) -> str:
+    text = _plain_meta_text(raw)
     return text if text else _FALLBACK_AUTHOR
 
 

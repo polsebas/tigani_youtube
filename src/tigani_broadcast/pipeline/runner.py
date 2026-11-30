@@ -73,7 +73,7 @@ def run_pipeline(
     succeeded = True
 
     if config.rerender_only:
-        missing = _missing_rerender_inputs(paths)
+        missing = _missing_rerender_inputs(paths, no_visuals=config.no_visuals)
         if missing:
             message = _rerender_missing_message(missing)
             result = StageResult(
@@ -128,12 +128,25 @@ def run_pipeline(
 
     for stage, runner, argv, output_path, can_skip in plan:
         stage_started = clock_fn()
+        if config.no_visuals and stage == "visuals":
+            result = StageResult(
+                stage=stage,
+                status="skipped",
+                duration_seconds=_elapsed(stage_started, clock_fn),
+                output_path=None,
+                skip_reason="no-visuals",
+            )
+            stage_results.append(result)
+            if on_stage_complete is not None:
+                on_stage_complete(result)
+            continue
         if config.rerender_only and stage == "chapterizer":
             result = StageResult(
                 stage=stage,
                 status="skipped",
                 duration_seconds=_elapsed(stage_started, clock_fn),
                 output_path=str(output_path) if output_path is not None else None,
+                skip_reason="rerender-only",
             )
             stage_results.append(result)
             if on_stage_complete is not None:
@@ -178,6 +191,7 @@ def run_pipeline(
                 status="skipped",
                 duration_seconds=_elapsed(stage_started, clock_fn),
                 output_path=str(output_path) if output_path is not None else None,
+                skip_reason="resume",
             )
             stage_results.append(result)
             if on_stage_complete is not None:
@@ -232,12 +246,15 @@ def _invoke_direct(action: Callable[[], object]) -> tuple[int, str | None]:
 
 def _missing_rerender_inputs(
     paths: _WorkspacePaths,
+    *,
+    no_visuals: bool = False,
 ) -> list[tuple[StageName, Path]]:
     required: list[tuple[StageName, Path]] = [
         ("chapterizer", paths.chapters_json),
         ("charts", paths.charts_json),
-        ("visuals", paths.assets_json),
     ]
+    if not no_visuals:
+        required.append(("visuals", paths.assets_json))
     return [(stage, path) for stage, path in required if not path.is_file()]
 
 
@@ -373,13 +390,13 @@ def _package_argv(config: PipelineConfig, paths: _WorkspacePaths) -> list[str]:
         str(paths.chapters_json),
         "--charts",
         str(paths.charts_json),
-        "--assets",
-        str(paths.assets_json),
         "--output-dir",
         str(paths.package_dir),
         "--video-title",
         config.video_title,
     ]
+    if not config.no_visuals:
+        argv.extend(["--assets", str(paths.assets_json)])
     if config.video_url is not None:
         argv.extend(["--video-url", config.video_url])
     if not config.include_chapter_covers:

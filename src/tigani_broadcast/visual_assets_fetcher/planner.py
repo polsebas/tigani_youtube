@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -26,6 +27,23 @@ from tigani_broadcast.visual_assets_fetcher.providers.fetcher import VisualAsset
 _WHITESPACE = re.compile(r"\s+")
 _URL_IN_QUERY = re.compile(r"https?://", re.IGNORECASE)
 
+# Conceptos que ya cubre official-data-charts: no generar visual_cues ni bajar fotos.
+_OFFICIAL_CHARTS_TOPICS = (
+    "superavit comercial",
+    "balanza comercial",
+    "inflacion",
+    "riesgo pais",
+    "brecha cambiaria",
+    "reservas",
+    "salarios",
+    "actividad economica",
+    "indice de precios",
+    "ipc",
+    "emae",
+    "dolar blue",
+    "tipo de cambio",
+)
+
 PLANNER_INSTRUCTIONS = "\n".join(
     (
         "Sos el planificador de búsquedas de imágenes para placas de noticiero.",
@@ -33,6 +51,13 @@ PLANNER_INSTRUCTIONS = "\n".join(
         "Devolvé solo search_query, preferred_provider y rationale.",
         "Corregí typos de transcripción en nombres propios",
         '(ej. "Cristina Kirner" → "Cristina Fernández de Kirchner").',
+        "Priorizá personas, instituciones, edificios, lugares y eventos históricos",
+        "concretos (ej. Carlos Monzón, Luna Park, Luis Caputo, Banco Central,",
+        "JP Morgan, Senado).",
+        "NUNCA planifiques búsquedas para conceptos económicos abstractos que ya",
+        "cubre official-data-charts: superávit comercial, balanza comercial,",
+        "inflación, riesgo país, brecha cambiaria, reservas, salarios,",
+        "actividad económica. Esos van a gráficos oficiales, no a fotos.",
         'Si asset_kind es event_photo, preferred_provider="wikimedia"',
         "y usá nombres propios o lugares concretos en search_query",
         '(ej. "gobierno" en contexto argentino → "Casa Rosada Buenos Aires").',
@@ -41,6 +66,7 @@ PLANNER_INSTRUCTIONS = "\n".join(
         '(ej. "Productos y servicios en dólares" → "US dollar banknotes prices").',
         "Nunca dejes search_query como un sustantivo abstracto suelto en español",
         "si asset_kind es conceptual_illustration.",
+        "Nunca busques gráficos, charts, diagrams ni exchange-rate plots.",
         "Nunca devuelvas URLs (http/https) en search_query.",
         "Nunca inventes licencias, autores ni rutas de imagen.",
         "rationale en español, breve y fiel a la decisión.",
@@ -73,6 +99,8 @@ class DeterministicVisualQueryPlanner:
 
     def plan(self, subject: DeduplicatedVisualSubject, chapter_title: str) -> VisualQueryPlan:
         del chapter_title
+        if is_official_charts_topic(subject.subject_label):
+            raise PlannerError("concepto económico abstracto cubierto por official-data-charts")
         search_query = _WHITESPACE.sub(" ", subject.subject_label).strip()
         if not search_query:
             raise PlannerError("subject_label vacío tras normalizar")
@@ -173,6 +201,9 @@ def resolve_chapters_to_visual_assets(
         chapter = chapters.chapters[subject.chapter_index]
         if chapter.chapter_kind == "promo_outro":
             continue
+        if is_official_charts_topic(subject.subject_label):
+            # Cubierto por official-data-charts: no generar visual_cue ni bajar foto.
+            continue
         filename_stem = f"ch{subject.chapter_index:02d}_cue{subject.cue_index:03d}_{index:02d}"
         try:
             plan = planner.plan(subject, chapter.title)
@@ -266,6 +297,20 @@ def _error_artifact(
         portrait_layout=portrait_layout,
         error_message=str(exc),
     )
+
+
+def is_official_charts_topic(label: str) -> bool:
+    """True si el sujeto es un concepto abstracto que ya grafica official-data-charts."""
+    key = _normalize_topic(label)
+    if not key:
+        return False
+    return any(topic in key for topic in _OFFICIAL_CHARTS_TOPICS)
+
+
+def _normalize_topic(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    without_marks = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return _WHITESPACE.sub(" ", without_marks.casefold()).strip()
 
 
 def _reject_urls_in_query(search_query: str) -> None:

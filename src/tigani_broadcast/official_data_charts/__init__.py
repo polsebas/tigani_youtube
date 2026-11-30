@@ -56,6 +56,11 @@ from tigani_broadcast.official_data_charts.models import (
     SeriesObservation,
     SourceTier,
 )
+from tigani_broadcast.official_data_charts.normalize import (
+    normalize_display_value,
+    normalize_indicator_label,
+    normalize_quoted_display,
+)
 from tigani_broadcast.official_data_charts.playbook import (
     PLAYBOOK_CATALOG,
     PlaybookChartSpec,
@@ -173,7 +178,10 @@ __all__ = [
     "list_catalog_entries",
     "main",
     "match_playbook_fallback",
+    "normalize_display_value",
+    "normalize_indicator_label",
     "normalize_label",
+    "normalize_quoted_display",
     "render_artifact_html",
     "render_charts_json",
     "render_charts_markdown",

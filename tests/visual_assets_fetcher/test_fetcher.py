@@ -12,7 +12,10 @@ from tigani_broadcast.visual_assets_fetcher.providers.base import (
     VisualProviderError,
     VisualProviderResponseError,
 )
-from tigani_broadcast.visual_assets_fetcher.providers.fetcher import VisualAssetFetcher
+from tigani_broadcast.visual_assets_fetcher.providers.fetcher import (
+    VisualAssetFetcher,
+    is_chart_like_candidate,
+)
 from tigani_broadcast.visual_assets_fetcher.providers.openverse import OpenverseProvider
 from tigani_broadcast.visual_assets_fetcher.providers.wikimedia import WikimediaCommonsProvider
 
@@ -530,3 +533,70 @@ def test_integracion_mock_transport_wikimedia_y_openverse(tmp_path: Path) -> Non
     assert result is not None
     assert result[0].provider == "wikimedia"
     assert result[0].author == "Commons User"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"title": "File:Iran sanctions chart.svg"},
+        {"title": "USD exchange rate graph 2024"},
+        {"title": "Photo", "description": "Line chart of inflation"},
+        {"title": "Photo", "tags": ("diagram", "economy")},
+        {"title": "Balanza", "description": "Gráfico de la balanza comercial"},
+    ],
+)
+def test_is_chart_like_candidate_detecta_graficos(overrides: dict[str, object]) -> None:
+    assert is_chart_like_candidate(_candidate(**overrides)) is True
+
+
+def test_is_chart_like_candidate_permite_fotos() -> None:
+    assert (
+        is_chart_like_candidate(
+            _candidate(title="Luis Caputo at Senado", description="Official portrait")
+        )
+        is False
+    )
+
+
+def test_fetcher_descarta_candidatos_tipo_grafico(tmp_path: Path) -> None:
+    image_url = "https://cdn.example/portrait.jpg"
+    providers = {
+        "wikimedia": _FakeProvider(
+            [
+                _candidate(
+                    title="Iran oil sanctions chart",
+                    image_url="https://cdn.example/chart.jpg",
+                    width=1800,
+                    height=900,
+                ),
+                _candidate(
+                    title="Luis Caputo portrait",
+                    image_url=image_url,
+                    width=1600,
+                    height=900,
+                ),
+            ]
+        ),
+        "openverse": _FakeProvider([]),
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == image_url
+        return httpx.Response(
+            200,
+            content=_image_bytes(),
+            headers={"content-type": "image/jpeg"},
+        )
+
+    fetcher = VisualAssetFetcher(providers, transport=httpx.MockTransport(handler))
+    try:
+        result = fetcher.fetch_for_plan(
+            _plan(query="Luis Caputo"),
+            images_dir=tmp_path / "images",
+            filename_stem="caputo",
+        )
+    finally:
+        fetcher.close()
+
+    assert result is not None
+    assert result[0].image_url == image_url

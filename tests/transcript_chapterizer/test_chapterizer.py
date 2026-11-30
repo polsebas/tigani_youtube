@@ -300,6 +300,10 @@ def test_el_workflow_de_dos_pasos_aisla_cada_capitulo(
     assert "(sin fecha)" in EXTRACTOR_INSTRUCTIONS
     assert "raw_value_text" in EXTRACTOR_INSTRUCTIONS
     assert "Ejemplo 1" in EXTRACTOR_INSTRUCTIONS
+    assert "Nunca recortes la unidad" in EXTRACTOR_INSTRUCTIONS
+    assert "fechas históricas no económicas" in EXTRACTOR_INSTRUCTIONS
+    assert "No dupliques la misma cifra" in EXTRACTOR_INSTRUCTIONS
+    assert "3300 palos" in EXTRACTOR_INSTRUCTIONS
     assert segmenter.prompts == [format_cue_lines(cues)]
     assert "Cues con cifras detectadas" not in segmenter.prompts[0]
     assert extractor.prompts[0] == format_chapterizer_input(cues[:2])

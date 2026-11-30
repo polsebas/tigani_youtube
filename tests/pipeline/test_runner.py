@@ -384,6 +384,143 @@ def test_resume_salta_1_2_3_y_siempre_ejecuta_package(tmp_path: Path) -> None:
         "visuals": "skipped",
         "package": "executed",
     }
+    assert report.stages[2].skip_reason == "resume"
+
+
+def test_no_visuals_omite_etapa_y_no_pasa_assets(tmp_path: Path) -> None:
+    config = _config(tmp_path, no_visuals=True)
+    recorder = _RecordingRunners()
+
+    report = run_pipeline(
+        config,
+        runners=recorder.as_stage_runners(config.output_dir),
+        clock_fn=_FakeClock(),
+    )
+
+    assert report.succeeded is True
+    assert recorder.order == ["chapterizer", "charts", "package"]
+    assert "visuals" not in recorder.calls
+    visuals_stage = next(stage for stage in report.stages if stage.stage == "visuals")
+    assert visuals_stage.status == "skipped"
+    assert visuals_stage.skip_reason == "no-visuals"
+    assert visuals_stage.output_path is None
+    package_argv = recorder.calls["package"]
+    assert "--assets" not in package_argv
+    assert "--charts" in package_argv
+
+
+def test_no_visuals_rerender_only_sin_assets_json(tmp_path: Path, monkeypatch) -> None:
+    def _prohibido(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("no-visuals no debe tocar visual-assets-fetcher")
+
+    monkeypatch.setattr(
+        "tigani_broadcast.visual_assets_fetcher.cli.build_default_visual_fetcher",
+        _prohibido,
+    )
+    monkeypatch.setattr(
+        "tigani_broadcast.visual_assets_fetcher.cli.build_agno_model_from_env",
+        _prohibido,
+    )
+    monkeypatch.setattr(
+        "tigani_broadcast.visual_assets_fetcher.render.rerender_visuals_package",
+        _prohibido,
+    )
+    monkeypatch.setattr(
+        "tigani_broadcast.official_data_charts.cli.AgnoMentionResolver",
+        _prohibido,
+    )
+    monkeypatch.setattr(
+        "tigani_broadcast.official_data_charts.cli.build_default_series_fetcher",
+        _prohibido,
+    )
+    monkeypatch.setattr(
+        "tigani_broadcast.official_data_charts.cli.build_agno_model_from_env",
+        _prohibido,
+    )
+    monkeypatch.setattr(
+        "tigani_broadcast.transcript_chapterizer.cli.build_agno_model_from_env",
+        _prohibido,
+    )
+
+    config = _config(tmp_path, rerender_only=True, no_visuals=True, include_chapter_covers=True)
+    work = Path(config.output_dir) / "work"
+    _write_chapters(work)
+    _write_charts(work)
+    # Intencionalmente sin assets.json; puede existir basura vieja que no debe usarse.
+    stale = work / "assets.json"
+    stale.write_text('{"items":[{"should":"not-load"}]}', encoding="utf-8")
+
+    report = run_pipeline(config)
+
+    assert report.succeeded is True
+    assert [(stage.stage, stage.status, stage.skip_reason) for stage in report.stages] == [
+        ("chapterizer", "skipped", "rerender-only"),
+        ("charts", "executed", None),
+        ("visuals", "skipped", "no-visuals"),
+        ("package", "executed", None),
+    ]
+    deck = Path(config.output_dir) / "package" / "deck.html"
+    assert deck.is_file()
+    deck_html = deck.read_text(encoding="utf-8")
+    assert 'id="stage"' in deck_html
+    package_json = json.loads(
+        (Path(config.output_dir) / "package" / "package.json").read_text(encoding="utf-8")
+    )
+    kinds = [slide["kind"] for slide in package_json["slides"]]
+    assert "visual" not in kinds
+    assert "chapter_cover" in kinds
+    assert "chart" in kinds
+    visuals_dir = Path(config.output_dir) / "package" / "slides" / "visuals"
+    assert list(visuals_dir.glob("*.html")) == []
+
+
+def test_no_visuals_no_arrastra_visuales_viejos_del_paquete(tmp_path: Path) -> None:
+    config = _config(tmp_path, no_visuals=True, include_chapter_covers=True)
+    work = Path(config.output_dir) / "work"
+    package_dir = Path(config.output_dir) / "package"
+    _write_chapters(work)
+    _write_charts(work)
+    _write_visuals(work)
+
+    # Simula una corrida previa con placas de imágenes en el paquete.
+    stale_visuals = package_dir / "slides" / "visuals"
+    stale_visuals.mkdir(parents=True, exist_ok=True)
+    (stale_visuals / "old_visual.html").write_text("<html>viejo</html>", encoding="utf-8")
+    (stale_visuals / "images").mkdir(parents=True, exist_ok=True)
+    (stale_visuals / "images" / "old.jpg").write_bytes(b"\xff\xd8\xff")
+
+    def chapterizer(argv: list[str]) -> int:
+        del argv
+        return 0
+
+    def charts(argv: list[str]) -> int:
+        del argv
+        return 0
+
+    def visuals(argv: list[str]) -> int:
+        raise AssertionError("no_visuals no debe invocar visuals")
+
+    def package_stage(argv: list[str]) -> int:
+        from tigani_broadcast.broadcast_package_builder.cli import run_cli as run_package_cli
+
+        assert "--assets" not in argv
+        return run_package_cli(argv)
+
+    report = run_pipeline(
+        config,
+        runners=StageRunners(
+            chapterizer=chapterizer,
+            charts=charts,
+            visuals=visuals,
+            package=package_stage,
+        ),
+    )
+
+    assert report.succeeded is True
+    assert not (stale_visuals / "old_visual.html").exists()
+    assert not (stale_visuals / "images" / "old.jpg").exists()
+    package_json = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
+    assert all(slide["kind"] != "visual" for slide in package_json["slides"])
 
 
 def test_resume_reejecuta_si_json_corrupto(tmp_path: Path) -> None:

@@ -108,6 +108,8 @@ def _candidate_from_result(item: dict[str, object]) -> VisualCandidate | None:
     author = _as_nonempty_str(item.get("creator")) or _FALLBACK_AUTHOR
     title = _as_nonempty_str(item.get("title")) or "Untitled"
     mime_type = _mime_from_filetype(_as_nonempty_str(item.get("filetype")))
+    description = _as_nonempty_str(item.get("description"))
+    tags = _tags_from_result(item.get("tags"))
 
     return VisualCandidate(
         provider="openverse",
@@ -120,7 +122,26 @@ def _candidate_from_result(item: dict[str, object]) -> VisualCandidate | None:
         width=width,
         height=height,
         mime_type=mime_type,
+        description=description,
+        tags=tags,
     )
+
+
+def _tags_from_result(raw: object) -> tuple[str, ...]:
+    if not isinstance(raw, list):
+        return ()
+    names: list[str] = []
+    for entry in raw:
+        if isinstance(entry, str):
+            cleaned = entry.strip()
+            if cleaned:
+                names.append(cleaned)
+            continue
+        if isinstance(entry, dict):
+            name = _as_nonempty_str(entry.get("name"))
+            if name is not None:
+                names.append(name)
+    return tuple(names)
 
 
 def _mime_from_filetype(filetype: str | None) -> str | None:

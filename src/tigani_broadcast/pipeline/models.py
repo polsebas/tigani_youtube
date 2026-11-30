@@ -24,6 +24,7 @@ class PipelineConfig(BaseModel):
     video_url: str | None = None
     resume: bool = False
     rerender_only: bool = False
+    no_visuals: bool = False
     no_llm_visuals: bool = False
     portrait_layout: PortraitLayout = "sidebar"
     include_chapter_covers: bool = True
@@ -42,14 +43,23 @@ class StageResult(BaseModel):
     duration_seconds: float = Field(ge=0.0)
     output_path: str | None = None
     error_message: str | None = None
+    skip_reason: str | None = None
 
     @model_validator(mode="after")
     def status_error_is_consistent(self) -> Self:
         if self.status == "failed":
             if self.error_message is None or self.error_message.strip() == "":
                 raise ValueError("failed exige error_message no vacío")
-        elif self.error_message is not None:
-            raise ValueError(f"{self.status} exige error_message None")
+            if self.skip_reason is not None:
+                raise ValueError("failed exige skip_reason None")
+        elif self.status == "skipped":
+            if self.error_message is not None:
+                raise ValueError("skipped exige error_message None")
+        else:
+            if self.error_message is not None:
+                raise ValueError(f"{self.status} exige error_message None")
+            if self.skip_reason is not None:
+                raise ValueError(f"{self.status} exige skip_reason None")
         return self
 
 

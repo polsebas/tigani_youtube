@@ -114,9 +114,23 @@ EXTRACTOR_INSTRUCTIONS = "\n".join(
         ),
         "No copies timestamps.",
         "Copiá literalmente lo dicho en raw_value_text.",
+        (
+            "Nunca recortes la unidad o la escala de raw_value_text: si dijo "
+            "«3300 palos» o «40,000 palos», extraé exactamente eso "
+            "(nunca «3300» ni «40,000» sueltos)."
+        ),
         "La cifra va en dígitos (45, 2.5%, 30,000), nunca en palabras: «cinco clases» no vale.",
         "indicator_label nombra la magnitud, sin el año.",
         "Si hay time_reference, es una expresión dicha en la cue. Si no hay, dejala en null.",
+        (
+            "No extraigas fechas históricas no económicas como hard_data "
+            "(ej. «11 de noviembre del año 72» no es data_mention)."
+        ),
+        (
+            "No dupliques la misma cifra citada dentro del mismo capítulo "
+            "si el locutor la repite en frases contiguas "
+            "(ej. «30,000 millones» dos veces en ~13 segundos → una sola mención)."
+        ),
         "Incluí visual_subjects cuando haya actores, organismos o conceptos clave.",
         "Una intro o un cierre pueden llevar las listas vacías.",
         (
@@ -139,14 +153,19 @@ EXTRACTOR_INSTRUCTIONS = "\n".join(
         "Redactá summary y suggested_lower_third en español claro, estilo noticiero.",
         "asset_kind es event_photo o conceptual_illustration. No es un dato oficial.",
         (
-            "Ejemplo 1. La cue dice «8,000 de reservas netas» y «hoy»: "
-            "indicator_label=reservas netas, raw_value_text=8,000, time_reference=hoy. "
-            "El año no va en indicator_label."
+            "Ejemplo 1. La cue dice «8,000 millones de reservas netas» y «hoy»: "
+            "indicator_label=reservas netas, raw_value_text=8,000 millones, "
+            "time_reference=hoy. El año no va en indicator_label."
         ),
         (
             "Ejemplo 2. La cue dice «2.5%» y «hoy»: "
             "indicator_label=índice de inflación, raw_value_text=2.5%, time_reference=hoy. "
             "cue_index es la cue de la cifra literal."
+        ),
+        (
+            "Ejemplo 3. La cue dice «3300 palos»: "
+            "indicator_label=superávit comercial, raw_value_text=3300 palos "
+            "(unidad completa, sin recortar)."
         ),
     )
 )

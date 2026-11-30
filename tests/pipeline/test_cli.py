@@ -32,6 +32,8 @@ def _argv(tmp_path: Path, *, transcript: Path | None = None, **flags: object) ->
         argv.append("--resume")
     if flags.get("rerender_only"):
         argv.append("--rerender-only")
+    if flags.get("no_visuals"):
+        argv.append("--no-visuals")
     if flags.get("no_llm_visuals"):
         argv.append("--no-llm-visuals")
     if flags.get("portrait_layout"):
@@ -89,6 +91,26 @@ def test_run_cli_e2e_ok_propaga_flags_e_imprime_rutas(tmp_path: Path, capsys) ->
     charts_argv = recorder.calls["charts"]
     cache_charts = charts_argv[charts_argv.index("--cache-dir") + 1]
     assert cache_charts.endswith("cache/charts") or cache_charts.endswith("cache\\charts")
+
+
+def test_run_cli_no_visuals_omite_fetcher_e_imprime_skipped(tmp_path: Path, capsys) -> None:
+    output_dir = tmp_path / "run"
+    recorder = _RecordingRunners()
+    code = run_cli(
+        _argv(tmp_path, no_visuals=True, no_chapter_covers=True),
+        runners=recorder.as_stage_runners(output_dir),
+    )
+    out = capsys.readouterr().out
+
+    assert code == EXIT_OK
+    assert recorder.order == ["chapterizer", "charts", "package"]
+    assert "visuals" not in recorder.calls
+    assert "[3/4] visuals: skipped (no-visuals)" in out
+    assert "[4/4] package: executed" in out
+    package_argv = recorder.calls["package"]
+    assert "--assets" not in package_argv
+    report = (output_dir / "pipeline_report.json").read_text(encoding="utf-8")
+    assert '"skip_reason": "no-visuals"' in report
 
 
 def test_run_cli_resume_imprime_skipped(tmp_path: Path, capsys) -> None:

@@ -27,6 +27,7 @@ from tigani_broadcast.visual_assets_fetcher.planner import (
     DeterministicVisualQueryPlanner,
     PlannerError,
     format_planner_prompt,
+    is_official_charts_topic,
     resolve_chapters_to_visual_assets,
 )
 from tigani_broadcast.visual_assets_fetcher.providers.base import VisualProviderResponseError
@@ -185,12 +186,81 @@ def test_deterministic_asigna_proveedor_por_asset_kind() -> None:
     planner = DeterministicVisualQueryPlanner()
     photo = planner.plan(_dedup("  Cristina Kirchner  "), "Título")
     concept = planner.plan(
-        _dedup("inflación", asset_kind="conceptual_illustration"),
+        _dedup("billetes dólar", asset_kind="conceptual_illustration"),
         "Título",
     )
     assert photo.search_query == "Cristina Kirchner"
     assert photo.preferred_provider == "wikimedia"
     assert concept.preferred_provider == "openverse"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "superávit comercial",
+        "balanza comercial",
+        "inflación",
+        "riesgo país",
+        "brecha cambiaria",
+        "reservas del BCRA",
+        "salarios",
+        "actividad económica",
+    ],
+)
+def test_bloquea_conceptos_economicos_abstractos(label: str) -> None:
+    assert is_official_charts_topic(label) is True
+    planner = DeterministicVisualQueryPlanner()
+    with pytest.raises(PlannerError, match="official-data-charts"):
+        planner.plan(
+            _dedup(label, asset_kind="conceptual_illustration"),
+            "Macro",
+        )
+
+
+def test_resuelve_sin_visual_cue_para_tema_de_charts(tmp_path: Path) -> None:
+    chapters = ChapterizedTranscript(
+        chapters=[
+            _chapter(
+                0,
+                2,
+                [
+                    _subject(0, "inflación", asset_kind="conceptual_illustration"),
+                    _subject(1, "Luis Caputo"),
+                ],
+            )
+        ],
+    )
+    package = resolve_chapters_to_visual_assets(
+        chapters,
+        planner=_PlannerFake(
+            {
+                "Luis Caputo": VisualQueryPlan(
+                    search_query="Luis Caputo",
+                    preferred_provider="wikimedia",
+                    rationale="ministro",
+                )
+            }
+        ),
+        fetcher=_FetcherFake(
+            {
+                "Luis Caputo": (
+                    _attribution(),
+                    tmp_path / "unused.jpg",
+                )
+            }
+        ),
+        images_dir=tmp_path / "images",
+    )
+    assert len(package.items) == 1
+    assert package.items[0].subject_label == "Luis Caputo"
+    assert package.items[0].status == "verified_asset"
+
+
+def test_planner_instructions_priorizan_sujetos_concretos() -> None:
+    assert "official-data-charts" in PLANNER_INSTRUCTIONS
+    assert "Carlos Monzón" in PLANNER_INSTRUCTIONS
+    assert "superávit comercial" in PLANNER_INSTRUCTIONS
+    assert "NUNCA planifiques" in PLANNER_INSTRUCTIONS
 
 
 def test_agno_planner_rechaza_urls_y_reintenta(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -290,11 +360,6 @@ def test_resolve_degrada_por_sujeto_sin_abortar(tmp_path: Path) -> None:
                 preferred_provider="wikimedia",
                 rationale="ok",
             ),
-            "inflación": VisualQueryPlan(
-                search_query="inflation concept",
-                preferred_provider="openverse",
-                rationale="ok",
-            ),
             "sin_resultado": VisualQueryPlan(
                 search_query="sin_resultado",
                 preferred_provider="wikimedia",
@@ -306,7 +371,6 @@ def test_resolve_degrada_por_sujeto_sin_abortar(tmp_path: Path) -> None:
     fetcher = _FetcherFake(
         results={
             "gobierno": (_attribution(), tmp_path / "g.jpg"),
-            "inflation concept": None,
             "sin_resultado": None,
         }
     )
@@ -319,11 +383,12 @@ def test_resolve_degrada_por_sujeto_sin_abortar(tmp_path: Path) -> None:
         source_chapters_path="chapters.json",
     )
     assert package.portrait_layout == "contain"
-    assert len(package.items) == 4
+    # "inflación" se omite: lo cubre official-data-charts.
+    assert len(package.items) == 3
     by_label = {item.subject_label: item for item in package.items}
     assert by_label["gobierno"].status == "verified_asset"
     assert by_label["gobierno"].occurrences_count == 2
-    assert by_label["inflación"].status == "fallback_card"
+    assert "inflación" not in by_label
     assert by_label["roto"].status == "fetch_error"
     assert "planner caído" in (by_label["roto"].error_message or "")
     assert by_label["sin_resultado"].status == "fallback_card"

@@ -49,6 +49,8 @@ def _report(**overrides: object) -> PipelineReport:
 def test_pipeline_config_acepta_defaults() -> None:
     config = _config()
     assert config.resume is False
+    assert config.rerender_only is False
+    assert config.no_visuals is False
     assert config.no_llm_visuals is False
     assert config.portrait_layout == "sidebar"
     assert config.include_chapter_covers is True
@@ -91,6 +93,25 @@ def test_stage_result_failed_ok() -> None:
     result = _stage(status="failed", error_message="timeout", output_path=None)
     assert result.status == "failed"
     assert result.error_message == "timeout"
+
+
+def test_stage_result_skipped_con_motivo() -> None:
+    result = _stage(
+        status="skipped",
+        skip_reason="no-visuals",
+        output_path=None,
+    )
+    assert result.skip_reason == "no-visuals"
+
+
+def test_stage_result_rechaza_skip_reason_en_executed() -> None:
+    with pytest.raises(ValidationError):
+        _stage(status="executed", skip_reason="no-visuals")
+
+
+def test_stage_result_rechaza_skip_reason_en_failed() -> None:
+    with pytest.raises(ValidationError):
+        _stage(status="failed", error_message="boom", skip_reason="no-visuals")
 
 
 def test_stage_result_rechaza_duration_negativa() -> None:

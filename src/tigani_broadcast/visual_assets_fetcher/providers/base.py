@@ -52,6 +52,8 @@ class VisualCandidate(BaseModel):
     width: int | None = None
     height: int | None = None
     mime_type: str | None = None
+    description: str | None = None
+    tags: tuple[str, ...] = ()
 
 
 @runtime_checkable
